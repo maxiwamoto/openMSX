@@ -1089,9 +1089,9 @@ private:
 
 	struct SyncHScan final : public SyncBase {
 		using SyncBase::SyncBase;
-		void executeUntil(EmuTime /*time*/) override {
+		void executeUntil(EmuTime time) override {
 			auto& vdp = OUTER(VDP, syncHScan);
-			vdp.execHScan();
+			vdp.execHScan(time);
 		}
 	} syncHScan;
 
@@ -1158,7 +1158,7 @@ private:
 	void setSlotTableDisplayArea(bool enabled, EmuTime time);
 	void execSlotTableStart(EmuTime time);
 	void execSlotTableEnd(EmuTime time);
-	void execHScan();
+	void execHScan(EmuTime time);
 	void execHorAdjust(EmuTime time);
 	void execSetMode(EmuTime time);
 	void execSetBlank(EmuTime time);
@@ -1480,6 +1480,15 @@ private:
 	/** Time of last set HSCAN sync point.
 	  */
 	EmuTime hScanSyncTime;
+
+	/** Time of the last read of S#0 and S#1, and of the last time the F
+	  * and FH flags were set. A read close to the setting of a flag loses
+	  * it, see readStatusReg(), execVScan() and execHScan().
+	  */
+	EmuTime statusReg0ReadTime;
+	EmuTime fSetTime;
+	EmuTime statusReg1ReadTime;
+	EmuTime fhSetTime;
 
 	TclCallback tooFastCallback;
 	TclCallback dotClockDirectionCallback;
