@@ -87,6 +87,8 @@ static constexpr int CPU_READ_SAMPLE_DELAY = 9 * VDP::CLK_MUL;
   * HB-F700D), see https://github.com/openMSX/openMSX/issues/2244 and
   * doc/internal/vdp-status-race. The TMS99xx VDPs weren't measured; they are
   * assumed to behave like the V9938. */
+// Windows above are in 21.48 MHz VDP cycles; convert to this fork's
+// CLK_MUL-scaled VDPClock only when constructing a duration.
 struct FlagLostWindow { int before, after; };
 static constexpr FlagLostWindow F_LOST_V9958 = { 7, 14};
 static constexpr FlagLostWindow F_LOST_V9938 = {13, 15};
@@ -604,7 +606,7 @@ void VDP::execVScan(EmuTime time)
 	isDisplayArea = false;
 
 	// Vertical scanning occurs, unless S#0 was read just before.
-	if ((time - statusReg0ReadTime) >= VDPClock::duration(getFLostWindow(*this).before)) {
+	if ((time - statusReg0ReadTime) >= VDPClock::duration(getFLostWindow(*this).before * CLK_MUL)) {
 		statusReg0 |= 0x80;
 		fSetTime = time;
 		if (controlRegs[1] & 0x20) {
@@ -619,7 +621,7 @@ void VDP::execHScan(EmuTime time)
 {
 	// Horizontal scanning occurs, unless S#1 was read just before.
 	if ((controlRegs[0] & 0x10) &&
-	    ((time - statusReg1ReadTime) >= VDPClock::duration(FH_LOST.before))) {
+	    ((time - statusReg1ReadTime) >= VDPClock::duration(FH_LOST.before * CLK_MUL))) {
 		irqHorizontal.set();
 		fhSetTime = time;
 	}
@@ -1474,7 +1476,7 @@ uint8_t VDP::readStatusReg(uint8_t reg, EmuTime time)
 	uint8_t ret = peekStatusReg(reg, time);
 	switch (reg) {
 	case 0:
-		if ((time - fSetTime) < VDPClock::duration(getFLostWindow(*this).after)) {
+		if ((time - fSetTime) < VDPClock::duration(getFLostWindow(*this).after * CLK_MUL)) {
 			ret &= ~0x80; // F was set just before this read: it's lost
 		}
 		statusReg0ReadTime = time;
@@ -1484,7 +1486,7 @@ uint8_t VDP::readStatusReg(uint8_t reg, EmuTime time)
 		break;
 	case 1:
 		if (controlRegs[0] & 0x10) { // line int enabled
-			if ((time - fhSetTime) < VDPClock::duration(FH_LOST.after)) {
+			if ((time - fhSetTime) < VDPClock::duration(FH_LOST.after * CLK_MUL)) {
 				ret &= ~0x01; // FH was set just before this read: it's lost
 			}
 			statusReg1ReadTime = time;
@@ -2670,7 +2672,7 @@ void VDP::serialize(Archive& ar, unsigned serVersion)
 		scheduleLineCountReset(getCurrentTime());
 	}
 
-	if (ar.versionAtLeast(serVersion, 15)) {
+	if (ar.versionAtLeast(serVersion, 16)) {
 		ar.serialize("statusReg0ReadTime", statusReg0ReadTime,
 		             "fSetTime",           fSetTime,
 		             "statusReg1ReadTime", statusReg1ReadTime,

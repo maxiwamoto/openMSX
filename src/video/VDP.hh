@@ -1712,7 +1712,8 @@ private:
 	int spsTopPlane;
 	bool compatibleMemoryTiming;	// Use V9968 timing only in HS mode;
 };
-SERIALIZE_CLASS_VERSION(VDP, 15);
+// Version 15 belongs to this fork's V9968 state; flag-race timestamps use 16.
+SERIALIZE_CLASS_VERSION(VDP, 16);
 
 } // namespace openmsx
 

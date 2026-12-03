@@ -1,0 +1,72 @@
+name: VDP race backport Windows
+
+on:
+  push:
+    branches: [codex/vdp-status-race-2026-12-03]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: microsoft/setup-msbuild@v3
+      - uses: actions/cache@v5
+        with:
+          path: derived/3rdparty
+          key: vdp-race-src-${{ hashFiles('build/packages.py', 'build/3rdparty/*.diff') }}
+      - uses: actions/cache@v5
+        with:
+          path: derived/*/3rdparty
+          key: vdp-race-v143-${{ hashFiles('build/packages.py', 'build/3rdparty/*') }}
+      - name: Build Windows x64 Release
+        shell: pwsh
+        run: |
+          python build/thirdparty_download.py windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild /m:2 /p:Configuration=Release /p:Platform=x64 build\3rdparty\3rdparty.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild /m:2 /p:Configuration=Release /p:Platform=x64 build\msvc\openmsx.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record source and binary identity
+        shell: pwsh
+        run: |
+          $exe = 'derived/x64-VC-Release/install/openmsx.exe'
+          if (!(Test-Path -LiteralPath $exe)) { throw 'Missing emulator executable' }
+          @{
+            commit = '${{ github.sha }}'
+            run = '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+            toolset = 'MSVC v143, Windows x64 Release'
+            sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower()
+            upstream_fix = '0dd5c7afe54c381033a35816c1f99287525061b1'
+            vdp_state_version = 16
+          } | ConvertTo-Json | Set-Content -Encoding utf8 derived/x64-VC-Release/install/VDP_BACKPORT_BUILD.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: openmsx-vdp-race-windows-x64
+          path: derived/x64-VC-Release/install/
+          if-no-files-found: error
+      - name: Preserve FlashROM and development features
+        shell: pwsh
+        run: |
+          python Contrib/flash-ci-test.py --openmsx derived/x64-VC-Release/install/openmsx.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: flash-regression-evidence
+          path: |
+            derived/flash-regression-*
+            derived/flash-lifecycle-*
+            derived/flash-device-*
+            derived/dev-restore-*
+          if-no-files-found: ignore
