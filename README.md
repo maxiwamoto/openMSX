@@ -1,5 +1,10 @@
 # openMSX 22.0 with Makoto, V9968, mouse capture and ROM/disk development
 
+**December 8, 2026 local Windows build:** integrates Manuel Bilderbeek's updated
+mouse capture with the December VDP status-race fixes. Middle-click releases the
+mouse by default. Includes relative/absolute peripherals and configurable capture
+bindings. [Build details and validation](doc/mouse-vdp-2026-12-08.md).
+
 **October 28, 2026:** based on official openMSX 22.0, retaining all October 24 fork additions, including the approved Makoto engine, V9968, mouse capture, Flash-save recovery and development tools. The new generic bitmap viewer is adapted to our extended V9968 palette. [Release details](doc/all-additions-2026-10-28.md).
 
 **Makoto / YM2608: tested playback and review cleanup.**

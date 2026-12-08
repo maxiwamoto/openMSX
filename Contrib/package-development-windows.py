@@ -42,6 +42,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--validation', type=Path, help='Validation report to include in the binary package')
     parser.add_argument('--version', required=True, help='Release label, e.g. 2026.09.24')
+    parser.add_argument('--local', action='store_true', help='Package an unpublished local build with its adjacent source ZIP')
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--ogg', type=Path, required=True)
     parser.add_argument('--vcruntime', type=Path, required=True, help='x64 vcruntime140.dll from VS VC/Redist')
@@ -77,6 +78,7 @@ def main():
             target = filename
         elif filename in ('doc/GPL.txt', 'doc/authors.txt', 'doc/release-notes.txt',
                           'doc/release-history.txt', 'doc/all-additions-2026-10-28.md', 'doc/flash-persistence.md',
+                          'doc/mouse-vdp-2026-12-08.md', 'doc/internal/vdp-status-race/fork-backport.md',
                           'doc/windows-rom-replacement.md', 'doc/development-state-restore.md',
                           'doc/yamanooto-validation.md', 'doc/development-hard-reset.md',
                           'doc/v9968-integration.md', 'doc/v9968-upstream-readme.md', 'doc/smxwifi.md',
@@ -102,7 +104,8 @@ def main():
     copy(ROOT / 'Contrib/Start-openMSX-V9968.cmd', stage / 'Start-openMSX-V9968.cmd')
     for launcher in ('Start-openMSX-Makoto.cmd', 'Start-openMSX-Makoto-V9968.cmd'):
         copy(ROOT / 'Contrib' / launcher, stage / launcher)
-    copy(ROOT / 'doc/fork-windows-download.md', stage / 'START-HERE.md')
+    start_here = 'doc/mouse-vdp-2026-12-08.md' if args.local else 'doc/fork-windows-download.md'
+    copy(ROOT / start_here, stage / 'START-HERE.md')
     copy(ROOT / 'README.md', stage / 'README.md')
     copy(ROOT / 'Contrib/mouse-capture-test.md', stage / 'doc/mouse-capture-test.md')
     for dependency, (_, licenses) in DEPENDENCIES.items():
@@ -116,7 +119,9 @@ def main():
         'the Universal CRT system components.\n', encoding='utf-8')
     metadata = {
         'release': args.version, 'commit': commit,
-        'source': 'https://github.com/maxiwamoto/openMSX/commit/' + commit,
+        'source': ('../openmsx-rom-dev-' + args.version + '-source.zip' if args.local
+                   else 'https://github.com/maxiwamoto/openMSX/commit/' + commit),
+        'local_build': args.local,
         'platform': 'Windows x64', 'configuration': 'Release', 'toolset': 'MSVC v145',
         'experimental': True, 'third_party_versions': list(DEPENDENCIES),
         'sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest()

@@ -117,6 +117,23 @@ def main():
         restore(state);e.command('debug write ioports 0x9a 19')
         assert palette()==expected
         results.append('256-entry palette and unfinished RGB write survive save/load')
+        # The race fix uses v16: v15 was already the extended V9968 format.
+        # Reconstruct that older layout without the four new timestamps.
+        xml=ET.fromstring(gzip.decompress(state.read_bytes()))
+        vdp=next(node for node in xml.iter() if node.find('statusReg0ReadTime') is not None)
+        assert vdp.get('version')=='16', vdp.attrib
+        for field in ('statusReg0ReadTime','fSetTime','statusReg1ReadTime','fhSetTime'):
+            child=vdp.find(field)
+            assert child is not None, field
+            vdp.remove(child)
+        vdp.set('version','15')
+        legacy=out/'v9968-palette-v15.oms'
+        original=gzip.decompress(state.read_bytes())
+        doctype=re.search(br'<!DOCTYPE[^>]+>',original).group()
+        legacy.write_bytes(gzip.compress(doctype+b'\n'+ET.tostring(xml, encoding='utf-8')))
+        restore(legacy);e.command('debug write ioports 0x9a 19')
+        assert palette()==expected
+        results.append('VDP v16 race timestamps coexist with restored v15 V9968 palette state')
         # HMMV above 128 KiB, then a save in the middle of a larger command.
         regs({20:0x81,21:0,0:6,1:0x62})
         e.advance(.02)

@@ -305,21 +305,42 @@ float calculateFade(float current, float target, float period)
 	}
 }
 
+static std::string getKeyDownName(const KeyDownEvent& keyDown)
+{
+	auto modifiers = keyDown.getModifiers();
+	return strCat(
+		strCat_if(modifiers & KMOD_CTRL,  "CTRL+"),
+		strCat_if(modifiers & KMOD_SHIFT, "SHIFT+"),
+		strCat_if(modifiers & KMOD_ALT,   "ALT+"),
+		strCat_if(modifiers & KMOD_GUI,   "GUI+"),
+		SDL_GetKeyName(keyDown.getKeyCode()));
+}
+
 TemporaryString getShortCutForCommand(const HotKey& hotkey, std::string_view command)
 {
 	for (const auto& info : hotkey.getGlobalBindings()) {
 		if (info.command != command) continue;
 		if (const auto* keyDown = std::get_if<KeyDownEvent>(&info.event)) {
-			auto modifiers = keyDown->getModifiers();
-			return tmpStrCat(
-				strCat_if(modifiers & KMOD_CTRL,  "CTRL+"),
-				strCat_if(modifiers & KMOD_SHIFT, "SHIFT+"),
-				strCat_if(modifiers & KMOD_ALT,   "ALT+"),
-				strCat_if(modifiers & KMOD_GUI,   "GUI+"),
-				SDL_GetKeyName(keyDown->getKeyCode()));
+			return tmpStrCat(getKeyDownName(*keyDown));
 		}
 	}
 	return TemporaryString{};
+}
+
+std::string getBindingName(const Event& event)
+{
+	if (const auto* keyDown = std::get_if<KeyDownEvent>(&event)) {
+		return getKeyDownName(*keyDown);
+	}
+	if (const auto* button = std::get_if<MouseButtonDownEvent>(&event)) {
+		switch (button->getButton()) {
+			case SDL_BUTTON_LEFT:   return "left-click";
+			case SDL_BUTTON_MIDDLE: return "middle-click";
+			case SDL_BUTTON_RIGHT:  return "right-click";
+			default: break;
+		}
+	}
+	return toString(event);
 }
 
 [[nodiscard]] static std::string_view superName()

@@ -162,14 +162,14 @@ after realtime 0.01 poll_mouse_test
         self.test(f'button 0 {button} {x} {y}')
         self.settle()
 
-    def capture(self):
+    def capture(self, relative=1, cursor=0):
         self.test('focus')
         self.settle()
         x, y = map(int, self.test('point').split())
         self.test(f'hover {x} {y}')
         self.settle()
         self.click(x=x, y=y)
-        return self.assert_state('captured', 1, 0)
+        return self.assert_state('captured', relative, cursor)
 
     def key(self, code, mods=0):
         self.test(f'key 1 {code} {mods}')
@@ -306,6 +306,26 @@ def run(exe, synthetic_focus=False, machine='C-BIOS_MSX2+', firmware=None, makot
         e.assert_state('released', 0, 1)
         passed.append('An optional user binding can release capture through escape_grab')
 
+        e.command('unbind "keyb CTRL+F8"; unbind -layer mouse_capture "mouse button2 down"; '
+                  'bind -layer mouse_capture "keyb CTRL+F8" escape_grab')
+        e.capture()
+        # Replacing the default must actually remove middle-click release.
+        # Use a harmless global binding rather than accessing the clipboard.
+        e.command('set layer_middle 0; bind -msx "mouse button2 down" {incr ::layer_middle}')
+        e.click(2)
+        e.assert_state('captured', 1, 0)
+        assert e.command('set layer_middle') == '1'
+        e.key(1073741889, 192)
+        e.assert_state('released', 0, 1)
+        e.command('unbind -layer mouse_capture "keyb CTRL+F8"; '
+                  'bind -layer mouse_capture "mouse button2 down" escape_grab; '
+                  'bind -msx "mouse button2 down" type_clipboard')
+        for _ in range(3):
+            e.capture()
+            e.click(2)
+            e.assert_state('released', 0, 1)
+        passed.append('Capture-layer release binding is replaceable and survives repeated capture/release cycles')
+
         e.capture()
         e.key(1073741891)  # F10 opens console
         e.assert_state('released', 0, 1)
@@ -332,7 +352,7 @@ def run(exe, synthetic_focus=False, machine='C-BIOS_MSX2+', firmware=None, makot
         assert e.state()['relative'] == '0'
         e.command('set auto_mouse_capture on')
         e.assert_state('released', 0, 1)
-        passed.append('Disabling automatic capture restores legacy mode; re-enabling starts released')
+        passed.append('Disabling automatic capture permits free input; re-enabling starts released')
 
         e.test('layout 1')
         e.test('statusbar 1')
@@ -378,6 +398,63 @@ def run(exe, synthetic_focus=False, machine='C-BIOS_MSX2+', firmware=None, makot
         assert e.state()['capture'] == 'disabled'
         assert e.state()['relative'] == '0'
         passed.append('Disconnecting the MSX mouse releases native capture')
+
+        assert e.command('info exists grabinput') == '0'
+        e.command('set fullscreen on')
+        e.settle(0.3)
+        assert e.state()['grab'] == '0', e.state()
+        e.command('set fullscreen off')
+        passed.append('No grabinput setting or implicit fullscreen mouse grab remains')
+
+        for device in ('arkanoidpad', 'paddle', 'trackball'):
+            e.command(f'plug joyporta {device}')
+            e.assert_state('released', 0, 1)
+            e.capture()
+            e.test('reset')
+            e.test('motion 9 5 320 240')
+            e.settle()
+            assert int(e.state()['motions']) > 0
+            e.click(2)
+            e.assert_state('released', 0, 1)
+            e.capture()
+            e.command('unplug joyporta')
+            e.settle()
+            assert e.state()['capture'] == 'disabled'
+            assert e.state()['relative'] == '0'
+            passed.append(f'{device}: relative capture, movement, middle release and unplug cleanup')
+
+        for device in ('touchpad', 'gunstick', 'terminatorlaser'):
+            e.command(f'plug joyporta {device}')
+            e.assert_state('released', 0, 1)
+            e.capture(relative=0, cursor=1)
+            assert e.state()['grab'] == '1', e.state()
+            e.test('reset')
+            e.test('motion 9 5 320 240')
+            e.settle()
+            assert int(e.state()['motions']) > 0
+            e.click(2)
+            s = e.assert_state('released', 0, 1)
+            assert s['grab'] == '0', s
+            e.capture(relative=0, cursor=1)
+            e.command('set pause on')
+            s = e.assert_state('released', 0, 1)
+            assert s['grab'] == '0', s
+            e.command('set pause off; unplug joyporta')
+            passed.append(f'{device}: absolute capture keeps cursor visible; middle-click and pause unconfine it')
+
+        e.command('plug joyporta mouse')
+        e.capture()
+        e.command('plug joyportb touchpad')
+        e.assert_state('released', 0, 1)
+        e.capture(relative=0, cursor=1)
+        e.command('unplug joyportb')
+        e.assert_state('released', 0, 1)
+        e.capture()
+        e.command('unplug joyporta')
+        e.settle()
+        s = e.state()
+        assert s['capture'] == 'disabled' and s['relative'] == s['grab'] == '0', s
+        passed.append('Absolute devices take priority; switching capture modes releases and cleans up both modes')
 
         print(json.dumps(passed, indent=2))
     finally:

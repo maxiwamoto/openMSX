@@ -135,7 +135,9 @@ private:
 	void iniWriteAll(ImGuiTextBuffer& buf);
 
 	void updateParts();
+	void updateMouseCaptureMode();
 	void updateMouseCapture();
+	[[nodiscard]] std::string getMouseCaptureHint() const;
 	// If capture decides routing: true consumes, false forwards to MSX hotkeys.
 	// Otherwise use normal ImGui routing.
 	[[nodiscard]] std::optional<bool> handleMouseCapture(const SDL_Event& event);
@@ -221,6 +223,8 @@ private:
 	bool guiActive = false;
 	unsigned suppressedMouseButtons = 0;
 	float mouseCaptureHint = 0.0f;
+	std::string mouseCaptureHintText;
+	bool mouseCaptureHintShown = false;
 
 	EmuTime prevBoardTime = EmuTime::zero();
 	float speedDrawTimeOut = 0.0f;

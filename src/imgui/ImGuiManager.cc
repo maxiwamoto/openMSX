@@ -42,6 +42,7 @@
 #include "FileOperations.hh"
 #include "FilePool.hh"
 #include "HardwareConfig.hh"
+#include "HotKey.hh"
 #include "GlobalSettings.hh"
 #include "InputEventGenerator.hh"
 #include "MSXMotherBoard.hh"
@@ -54,6 +55,7 @@
 #include "SettingsConfig.hh"
 #include "VDP.hh"
 
+#include "enumerate.hh"
 #include "format.hh"
 #include "stl.hh"
 #include "strCat.hh"
@@ -391,18 +393,46 @@ void ImGuiManager::printError(std::string_view message)
 	getCliComm().printError(message);
 }
 
-void ImGuiManager::updateMouseCapture()
+void ImGuiManager::updateMouseCaptureMode()
 {
 	auto& input = reactor.getInputEventGenerator();
 	auto* board = reactor.getMotherBoard();
-	auto* mouse = board ? board->getPluggingController().findPluggable("mouse") : nullptr;
-	input.setMouseCaptureMode(input.getAutoMouseCapture().getBoolean() && mouse && mouse->isPluggedIn());
+	input.setMouseCaptureMode((board && input.getAutoMouseCapture().getBoolean())
+		? board->getPluggingController().getHostMouse()
+		: Pluggable::HostMouse::NONE);
+	updateMouseCapture();
+}
+
+void ImGuiManager::updateMouseCapture()
+{
+	const auto& input = reactor.getInputEventGenerator();
 	auto& io = ImGui::GetIO();
 	if (input.isMouseCaptured()) {
 		io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
 	} else {
 		io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
 	}
+}
+
+std::string ImGuiManager::getMouseCaptureHint() const
+{
+	const auto& hotKey = reactor.getHotKey();
+	std::vector<std::string> names;
+	for (const auto& info : hotKey.getLayerBindings(InputEventGenerator::MOUSE_CAPTURE_LAYER)) {
+		if (info.command == "escape_grab") names.push_back(getBindingName(info.event));
+	}
+	// pausing also releases the mouse
+	if (auto pause = getShortCutForCommand(hotKey, "toggle pause"); !pause.empty()) {
+		names.emplace_back(pause);
+	}
+	if (names.empty()) return "Mouse captured";
+	std::string result = "Mouse captured: ";
+	for (auto [i, name] : enumerate(names)) {
+		if (i != 0) strAppend(result, (i == names.size() - 1) ? " or " : ", ");
+		strAppend(result, name);
+	}
+	strAppend(result, " to release");
+	return result;
 }
 
 std::optional<bool> ImGuiManager::handleMouseCapture(const SDL_Event& event)
@@ -417,15 +447,9 @@ std::optional<bool> ImGuiManager::handleMouseCapture(const SDL_Event& event)
 	}
 	if (!input.isMouseCaptureMode()) return {};
 
-	if (input.isMouseCaptured()) {
-		if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_MIDDLE) {
-			suppressedMouseButtons |= buttonMask;
-			input.releaseMouse();
-			updateMouseCapture();
-			return true;
-		}
-		return false; // forward directly to the MSX, without feeding ImGui
-	}
+	// Forward directly to the MSX, without feeding ImGui. (Releasing the
+	// mouse is done by the bindings in the mouse capture input layer.)
+	if (input.isMouseCaptured()) return false;
 
 	if (event.type == SDL_MOUSEBUTTONDOWN &&
 	    event.button.button == one_of(SDL_BUTTON_LEFT, SDL_BUTTON_MIDDLE) &&
@@ -448,17 +472,23 @@ std::optional<bool> ImGuiManager::handleMouseCapture(const SDL_Event& event)
 		auto* display = ImGui::FindWindowByName("MSX Display Area");
 		if (display && hovered == display && display->InnerRect.Contains(pos) &&
 		    ImGui::IsWindowContentHoverable(display) && !ImGui::GetCurrentContext()->MovingWindow) {
-			// While released, preserve the existing middle-click binding (paste
-			// by default). The middle-click that RELEASES capture is consumed above.
+			// While released, keep the middle-click binding (paste by default).
 			if (event.button.button == SDL_BUTTON_MIDDLE) return false;
 			suppressedMouseButtons |= buttonMask;
 			ImGui::SetWindowFocus("MSX Display Area");
+			SDL_ClearError();
 			if (input.captureMouse()) {
 				ImGui::GetIO().ClearInputMouse();
-				mouseCaptureHint = 3.0f;
+				if (!mouseCaptureHintShown) {
+					mouseCaptureHintShown = true;
+					mouseCaptureHint = 3.0f;
+					mouseCaptureHintText = getMouseCaptureHint();
+				}
 				updateMouseCapture();
-			} else {
-				printError("Could not capture mouse: ", SDL_GetError());
+			} else if (const char* error = SDL_GetError(); *error) {
+				// (Without an error, the window didn't have the
+				// keyboard focus yet: the next click captures.)
+				printError("Could not capture mouse: ", error);
 			}
 			return true; // consume both halves of the activating click
 		}
@@ -579,7 +609,7 @@ static std::vector<std::string> getSlots(MSXMotherBoard* motherBoard)
 
 void ImGuiManager::preNewFrame()
 {
-	updateMouseCapture();
+	updateMouseCaptureMode();
 	if (!loadIniFile.empty()) {
 		ImGui::LoadIniSettingsFromDisk(loadIniFile.c_str());
 		loadIniFile.clear();
@@ -677,8 +707,8 @@ void ImGuiManager::paintImGui(bool msxDisplayAreaFocused)
 		im::Window("##mouse-capture-hint", nullptr,
 			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
 			ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings, [] {
-				ImGui::TextUnformatted("Mouse captured - middle-click to release");
+			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings, [&] {
+				ImGui::TextUnformatted(mouseCaptureHintText);
 			});
 	}
 

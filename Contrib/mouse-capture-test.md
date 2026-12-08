@@ -29,16 +29,16 @@ That mode checks focus-event handling, but does **not** validate native OS
 focus transitions. Neither mode is a substitute for checking physical
 mouse motion, cursor appearance, or multi-monitor behavior manually.
 
-Sixteen groups cover released pointer visibility, menu interaction, consumed
+Twenty-five groups cover released pointer visibility, menu interaction, consumed
 activation clicks, movement routing, middle-click release, no default Ctrl+F10
 release, held and delayed button cleanup, an optional user binding, console/debugger and
-pause/focus release, legacy mode, undocked menu/status bar, fullscreen,
+pause/focus release, automatic capture disabled, undocked menu/status bar, fullscreen,
 `escape_grab`, machine switching, and mouse unplugging. Each run writes its
 command log and passed groups below `derived/mouse-capture-*`. It creates its
 own user profile and leaves existing profiles untouched.
 
 For the combined fork, append `--machine Panasonic_FS-A1GT_V9968 --makoto
---firmware-dir PATH` to run all sixteen groups with both features active.
+--firmware-dir PATH` to run all twenty-five groups with both features active.
 The firmware directory must contain your `fs-a1gt_firmware.rom` and
 `fs-a1gt_kanjifont.rom`. These files are copied only to the isolated test profile.
 
@@ -46,3 +46,9 @@ The clipboard group exercises the existing middle-click binding and real
 `type_clipboard` procedure with a test clipboard provider and typing sink.
 It checks release without paste, paste while released, GUI hit-testing, and
 custom middle-click bindings, without reading or changing the host clipboard.
+
+The December 8 update also checks the configurable `mouse_capture` input layer,
+removal of legacy `grabinput`/fullscreen grabbing, all six additional peripherals,
+and transitions between relative and absolute capture with both joystick ports in use.
+Middle-click is the default release binding. Touchpads and light guns keep the
+host cursor visible while confining it to the emulator window.
