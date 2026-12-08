@@ -1,6 +1,6 @@
 # openMSX 22.0 with Makoto, V9968, mouse capture and ROM/disk development
 
-**December 8, 2026 local Windows build:** integrates Manuel Bilderbeek's updated
+**December 8, 2026 Windows release:** integrates Manuel Bilderbeek's updated
 mouse capture with the December VDP status-race fixes. Middle-click releases the
 mouse by default. Includes relative/absolute peripherals and configurable capture
 bindings. [Build details and validation](doc/mouse-vdp-2026-12-08.md).
@@ -35,9 +35,9 @@ Use **Start-openMSX-Makoto.cmd** for a Turbo-R with Makoto, or
 public fork also lets Windows developers rebuild an inserted ROM and return
 to a saved test point with updated graphics or text.
 
-**[Windows x64 build: 2026.10.28](https://github.com/maxiwamoto/openMSX/releases/tag/rom-dev-2026.10.28).** See `doc/all-additions-2026-10-28.md` for the integrated features and validation.
+**[Windows x64 build: 2026.12.08](https://github.com/maxiwamoto/openMSX/releases/tag/rom-dev-2026.12.08).** See `doc/mouse-vdp-2026-12-08.md` for the integrated features and validation.
 
-Version **2026.10.28** retains Makoto, V9968, Flash persistence and development
+Version **2026.12.08** retains Makoto, V9968, Flash persistence and development
 reload features. FM and SSG use standard mixer sliders; the extra SSG trim is
 removed. Our tested listening balance is FM 75 / SSG 38. See the
 [volume conversion and upgrade instructions](doc/fork-windows-download.md).
